@@ -360,7 +360,7 @@ public class BookingService {
                         .toList());
     }
 
-    private static BookingDTO toDto(Booking b) {
+    static BookingDTO toDto(Booking b) {
         return new BookingDTO(b.getId(), b.getListingId(), b.getListingTitle(), b.getAgentId(), b.getClientId(),
                 b.getClientName(), b.getClientPhone(), b.getStartAt(), b.getEndAt(), b.getStatus(), b.getNote(),
                 b.getCreatedAt());

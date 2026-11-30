@@ -38,4 +38,22 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
                                                              Pageable pageable);
 
     long countByAgentIdAndStatusAndEndAtAfter(Long agentId, BookingStatus status, LocalDateTime after);
+
+    /** Requests still waiting for the agent: made before {@code createdBefore}, not yet reminded about. */
+    @Query("""
+            select b from Booking b
+            where b.status = net.jemsit.product.data.model.booking.BookingStatus.PENDING
+              and b.pendingRemindedAt is null and b.createdAt < :createdBefore and b.startAt > :now
+            """)
+    List<Booking> findPendingToRemind(@Param("createdBefore") LocalDateTime createdBefore,
+                                      @Param("now") LocalDateTime now);
+
+    /** Accepted bookings starting within (now, startsBefore] that nobody was reminded about yet. */
+    @Query("""
+            select b from Booking b
+            where b.status = net.jemsit.product.data.model.booking.BookingStatus.ACCEPTED
+              and b.upcomingRemindedAt is null and b.startAt > :now and b.startAt <= :startsBefore
+            """)
+    List<Booking> findUpcomingToRemind(@Param("now") LocalDateTime now,
+                                       @Param("startsBefore") LocalDateTime startsBefore);
 }

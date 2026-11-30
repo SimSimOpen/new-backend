@@ -43,4 +43,10 @@ public class Booking extends BaseEntity {
     private BookingStatus status = BookingStatus.PENDING;
     @Column(length = 500)
     private String note;
+    /** When the agent was reminded of this still-unanswered request (once). */
+    @Column(name = "pending_reminded_at")
+    private LocalDateTime pendingRemindedAt;
+    /** When both sides were reminded that this accepted booking starts soon (once). */
+    @Column(name = "upcoming_reminded_at")
+    private LocalDateTime upcomingRemindedAt;
 }
