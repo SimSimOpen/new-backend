@@ -204,11 +204,12 @@ public class ChatService {
         } else {
             recipients.add(p.agentId());
         }
-        publishAfterCommit(new ChatEvent(recipients, ChatEventPayload.message(message)));
+        String senderName = displayName(p.me());
+        publishAfterCommit(new ChatEvent(recipients, ChatEventPayload.message(message), p.me(), senderName));
         // The operator's phone hears about users writing to the admins, not about admins' replies and
         // never about private client/agent chats. The feed itself waits for this transaction to commit.
         if (p.support() && p.me() == p.clientId()) {
-            operatorFeedApi.supportMessage(conversationId, message.id(), displayName(p.me()), text);
+            operatorFeedApi.supportMessage(conversationId, message.id(), senderName, text);
         }
         return message;
     }

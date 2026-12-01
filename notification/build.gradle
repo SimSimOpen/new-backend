@@ -6,4 +6,7 @@ dependencies {
     implementation project(':common')
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
     implementation 'com.twilio.sdk:twilio:10.9.2'
+    // OAuth2 access tokens for the FCM HTTP v1 API from the Firebase service account. Much smaller
+    // than firebase-admin, which would also bring Firestore, Storage and gRPC.
+    implementation 'com.google.auth:google-auth-library-oauth2-http:1.52.0'
 }
