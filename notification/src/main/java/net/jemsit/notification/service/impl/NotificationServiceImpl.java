@@ -31,10 +31,17 @@ public class NotificationServiceImpl implements NotificationService {
     private final OtpStore otpStore;
     private final AuthApi authApi;
 
+    /**
+     * A stream lives 30 minutes, then the server ends it and the client reconnects (the admin panel,
+     * the site and the app all do, within seconds). An endless stream whose client vanished without a
+     * clean close would otherwise stay registered for as long as writes to it happened to succeed.
+     */
+    static final long STREAM_TIMEOUT_MS = 30 * 60 * 1000L;
+
     @Override
     public SseEmitter openStream(Long userId) {
         String key = String.valueOf(userId);
-        SseEmitter emitter = new SseEmitter(0L);
+        SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MS);
         emitter.onCompletion(() -> sseEmitterRegistry.unregister(key, emitter));
         emitter.onTimeout(() -> {
             sseEmitterRegistry.unregister(key, emitter);

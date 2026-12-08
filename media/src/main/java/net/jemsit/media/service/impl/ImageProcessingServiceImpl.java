@@ -32,11 +32,10 @@ public class ImageProcessingServiceImpl implements ImageProcessingService {
     }
 
     @Override
-    public byte[] processImageWithWaterMark(byte[] bytes, String filename) throws Exception {
-        Path inputPath = Files.createTempFile("upload-", getExt(filename));
+    public Path processImageWithWaterMark(Path inputPath, String filename) throws Exception {
         Path outputPath = Files.createTempFile("processed-", ".webp");
+        boolean done = false;
         try {
-            Files.write(inputPath, bytes);
             ProcessBuilder pb = new ProcessBuilder(
                     "ffmpeg",
                     "-i", inputPath.toString(),
@@ -58,16 +57,22 @@ public class ImageProcessingServiceImpl implements ImageProcessingService {
                 log.error("ffmpeg failed with exit code {}: {}", exitCode, output);
                 throw new UserException("Image processing failed: " + output);
             }
-            return Files.readAllBytes(outputPath);
+            done = true;
+            return outputPath;
         } finally {
-            Files.deleteIfExists(inputPath);
-            Files.deleteIfExists(outputPath);
+            if (!done) {
+                Files.deleteIfExists(outputPath);
+            }
         }
     }
 
-    private String getExt(String filename) {
+    /** The upload's extension, which tells ffmpeg the input format; ".jpg" when there is none. */
+    public static String extensionOf(String filename) {
         if (filename == null) return ".jpg";
         int dot = filename.lastIndexOf('.');
-        return dot >= 0 ? filename.substring(dot) : ".jpg";
+        String ext = dot >= 0 ? filename.substring(dot) : "";
+        // Only a plain extension may reach a file name.
+        return ext.matches("\\.[A-Za-z0-9]{1,8}") ? ext : ".jpg";
     }
+
 }

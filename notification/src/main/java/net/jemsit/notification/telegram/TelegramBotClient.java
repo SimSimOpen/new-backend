@@ -18,6 +18,19 @@ import java.util.Map;
 @Slf4j
 public class TelegramBotClient {
 
+    /** "bot123456:ABC..." in a request URL, plain or with the colon URL-encoded. */
+    private static final java.util.regex.Pattern TOKEN_IN_URL =
+            java.util.regex.Pattern.compile("bot\\d+(?::|%3A)[A-Za-z0-9_-]+", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /**
+     * An error message with the bot token blanked out. The HTTP client's exceptions quote the full
+     * request URL, and the token is part of the path, so logging them unredacted leaks it.
+     */
+    public static String redact(String message) {
+        return message == null ? null : TOKEN_IN_URL.matcher(message).replaceAll("bot<redacted>");
+    }
+
+
     private final String token;
     private final String username;
     private final RestClient http;

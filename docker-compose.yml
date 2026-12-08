@@ -9,7 +9,7 @@ services:
     environment:
       - TZ=Asia/Tashkent
       # JVM flags live here rather than in a command: array, which would override the image ENTRYPOINT
-      - JAVA_TOOL_OPTIONS=-Duser.timezone=Asia/Tashkent -Xms512m -Xmx1024m -XX:MaxMetaspaceSize=384m -XX:+UseG1GC -XX:MaxGCPauseMillis=200
+      - JAVA_TOOL_OPTIONS=-Duser.timezone=Asia/Tashkent -Xms512m -Xmx1024m -XX:MaxMetaspaceSize=384m -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp -XX:+ExitOnOutOfMemoryError
     ports:
       # this container is the edge now that the gateway is retired; the reverse
       # proxy behind api.simsim.fit must point at it instead of sim-sim-gateway

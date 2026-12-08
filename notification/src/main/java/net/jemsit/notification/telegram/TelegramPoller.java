@@ -50,7 +50,7 @@ public class TelegramPoller {
         try {
             bot.deleteWebhook();
         } catch (Exception e) {
-            log.warn("Could not clear Telegram webhook: {}", e.getMessage());
+            log.warn("Could not clear Telegram webhook: {}", TelegramBotClient.redact(e.getMessage()));
         }
         log.info("Telegram poller started");
         while (running) {
@@ -62,7 +62,7 @@ public class TelegramPoller {
                     try {
                         otpService.handle(update.message());
                     } catch (Exception e) {
-                        log.error("Failed to handle Telegram update {}: {}", update.updateId(), e.getMessage());
+                        log.error("Failed to handle Telegram update {}: {}", update.updateId(), TelegramBotClient.redact(e.getMessage()));
                     }
                 }
             } catch (HttpClientErrorException.Conflict e) {
@@ -81,7 +81,7 @@ public class TelegramPoller {
                 if (!running) {
                     break;
                 }
-                log.warn("Telegram polling failed, retrying in 5s: {}", e.getMessage());
+                log.warn("Telegram polling failed, retrying in 5s: {}", TelegramBotClient.redact(e.getMessage()));
                 try {
                     Thread.sleep(5_000);
                 } catch (InterruptedException ie) {

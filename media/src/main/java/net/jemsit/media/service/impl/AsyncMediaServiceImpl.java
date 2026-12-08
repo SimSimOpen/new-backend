@@ -14,7 +14,9 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
-import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -91,6 +93,8 @@ public class AsyncMediaServiceImpl implements AsyncMediaService {
         } catch (Exception e) {
             log.error("Fatal error during media upload for {}{}: {}", basePath, listingId, e.getMessage(), e);
             return List.of();
+        } finally {
+            files.forEach(FileData::delete);
         }
     }
 
@@ -98,10 +102,12 @@ public class AsyncMediaServiceImpl implements AsyncMediaService {
     public void asyncUserAvatarUpload(Long userId, FileData file) {
         try {
             String url = processAndUpload(USER_AVATARS_BASE_PATH, USER_BUCKET_NAME,
-                    file.bytes(), file.originalFileName(), userId);
+                    file.path(), file.originalFileName(), userId);
             eventPublisher.publishEvent(new UserAvatarUpdated(String.valueOf(userId), url));
         } catch (Exception e) {
             log.error("Error processing and uploading user avatar: {}", e.getMessage());
+        } finally {
+            file.delete();
         }
     }
 
@@ -128,7 +134,7 @@ public class AsyncMediaServiceImpl implements AsyncMediaService {
             ffmpegSemaphore.acquire();
             try {
                 return processAndUpload(basePath, PRODUCT_BUCKET_NAME,
-                        file.bytes(), file.originalFileName(), listingId);
+                        file.path(), file.originalFileName(), listingId);
             } finally {
                 ffmpegSemaphore.release();
             }
@@ -140,20 +146,22 @@ public class AsyncMediaServiceImpl implements AsyncMediaService {
         }
     }
 
-    private String processAndUpload(String basePath, String bucketName, byte[] bytes, String filename, Long id)
+    private String processAndUpload(String basePath, String bucketName, Path input, String filename, Long id)
             throws Exception {
-        byte[] processedBytes = imageProcessingService.processImageWithWaterMark(bytes, filename);
-        String objectKey = basePath + id + "/images/" + UUID.randomUUID() + ".webp";
-
-        minioClient.putObject(
-                PutObjectArgs.builder()
-                        .bucket(bucketName)
-                        .object(objectKey)
-                        .contentType("image/webp")
-                        .stream(new ByteArrayInputStream(processedBytes), processedBytes.length, -1)
-                        .build()
-        );
-
-        return "/" + bucketName + "/" + objectKey;
+        Path processed = imageProcessingService.processImageWithWaterMark(input, filename);
+        try (InputStream in = Files.newInputStream(processed)) {
+            String objectKey = basePath + id + "/images/" + UUID.randomUUID() + ".webp";
+            minioClient.putObject(
+                    PutObjectArgs.builder()
+                            .bucket(bucketName)
+                            .object(objectKey)
+                            .contentType("image/webp")
+                            .stream(in, Files.size(processed), -1)
+                            .build()
+            );
+            return "/" + bucketName + "/" + objectKey;
+        } finally {
+            Files.deleteIfExists(processed);
+        }
     }
 }

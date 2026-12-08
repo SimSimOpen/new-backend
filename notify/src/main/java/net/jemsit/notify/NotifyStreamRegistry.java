@@ -5,8 +5,8 @@ import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-import java.io.IOException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -70,22 +70,36 @@ public class NotifyStreamRegistry {
         scheduler.shutdownNow();
     }
 
+    /**
+     * A device id holds at most {@link #MAX_STREAMS_PER_DEVICE} streams; a new one closes the oldest.
+     * One phone needs one, so more only means reconnects whose old sockets were never seen to close,
+     * and without a cap those pile up until the heap runs out.
+     */
+    static final int MAX_STREAMS_PER_DEVICE = 3;
+
     public void register(String deviceId, SseEmitter emitter) {
-        emitters.computeIfAbsent(deviceId, key -> new CopyOnWriteArrayList<>()).add(emitter);
-        log.debug("notify stream opened for device {}, {} open for that device",
-                deviceId, emitters.get(deviceId).size());
+        List<SseEmitter> evicted = new ArrayList<>();
+        CopyOnWriteArrayList<SseEmitter> list = emitters.compute(deviceId, (key, current) -> {
+            CopyOnWriteArrayList<SseEmitter> open = current != null ? current : new CopyOnWriteArrayList<>();
+            open.add(emitter);
+            while (open.size() > MAX_STREAMS_PER_DEVICE) {
+                evicted.add(open.remove(0));
+            }
+            return open;
+        });
+        // Outside compute(): completing runs the emitter's callbacks, which call unregister.
+        evicted.forEach(NotifyStreamRegistry::closeQuietly);
+        log.debug("notify stream opened for device {}, {} open for that device", deviceId, list.size());
     }
 
     public void unregister(String deviceId, SseEmitter emitter) {
-        List<SseEmitter> open = emitters.get(deviceId);
-        if (open == null) {
-            return;
-        }
-        open.remove(emitter);
-        if (open.isEmpty()) {
-            emitters.remove(deviceId);
-        }
-        log.debug("notify stream closed for device {}, {} still open", deviceId, open.size());
+        int[] left = {0};
+        emitters.computeIfPresent(deviceId, (key, open) -> {
+            open.remove(emitter);
+            left[0] = open.size();
+            return open.isEmpty() ? null : open;
+        });
+        log.debug("notify stream closed for device {}, {} still open", deviceId, left[0]);
     }
 
     /** Pushes one event to every open socket. */
@@ -109,7 +123,7 @@ public class NotifyStreamRegistry {
                 continue;
             }
             for (SseEmitter emitter : entry.getValue()) {
-                if (send(emitter, event)) {
+                if (send(entry.getKey(), emitter, event)) {
                     sent++;
                 }
             }
@@ -141,11 +155,21 @@ public class NotifyStreamRegistry {
      * already uses. Raising it past about 30 seconds without checking the router turns every idle
      * period into a silent disconnect.
      */
-    private void heartbeats() {
-        if (emitters.isEmpty()) {
-            return;
+    void heartbeats() {
+        try {
+            if (emitters.isEmpty()) {
+                return;
+            }
+            broadcast(SseEmitter.event().comment("hb"), null);
+        } catch (Throwable t) {
+            // Same rule as the sweep below: a throw would cancel every future heartbeat.
+            log.warn("notify heartbeat round failed: {}", t.toString());
         }
-        broadcast(SseEmitter.event().comment("hb"), null);
+    }
+
+    /** Streams currently held, over all devices; for tests and diagnostics. */
+    int openStreamCount() {
+        return emitters.values().stream().mapToInt(List::size).sum();
     }
 
     /**
@@ -179,17 +203,27 @@ public class NotifyStreamRegistry {
      * {@code IllegalStateException} means it was already completed by another thread between our check
      * and our write; that is a race, not an error, and the right response is to do nothing.
      */
-    private boolean send(SseEmitter emitter, SseEmitter.SseEventBuilder event) {
+    /**
+     * Writes one event; on any failure the stream leaves the map right here rather than waiting for the
+     * container's completion callback, which does not always come for a broken connection.
+     */
+    private boolean send(String deviceId, SseEmitter emitter, SseEmitter.SseEventBuilder event) {
         try {
             emitter.send(event);
             return true;
-        } catch (IOException e) {
-            log.debug("notify send failed, completing emitter: {}", e.getMessage());
+        } catch (Exception e) {
+            log.debug("notify send to device {} failed, dropping the stream: {}", deviceId, e.toString());
+            unregister(deviceId, emitter);
+            closeQuietly(emitter);
+            return false;
+        }
+    }
+
+    private static void closeQuietly(SseEmitter emitter) {
+        try {
             emitter.complete();
-            return false;
-        } catch (IllegalStateException e) {
-            log.debug("notify emitter already completed: {}", e.getMessage());
-            return false;
+        } catch (Exception e) {
+            log.debug("notify emitter could not be completed: {}", e.toString());
         }
     }
 }

@@ -78,7 +78,7 @@ public class BookingTelegramNotifier {
                 }
             }
         } catch (Exception e) {
-            log.warn("Booking Telegram alert failed: {}", e.getMessage());
+            log.warn("Booking Telegram alert failed: {}", TelegramBotClient.redact(e.getMessage()));
         }
     }
 
@@ -121,7 +121,7 @@ public class BookingTelegramNotifier {
         try {
             telegram.send(chat, html);
         } catch (Exception e) {
-            log.warn("Telegram alert to user {} failed: {}", userId, e.getMessage());
+            log.warn("Telegram alert to user {} failed: {}", userId, TelegramBotClient.redact(e.getMessage()));
         }
     }
 

@@ -43,6 +43,19 @@ dependencies {
     // makes it look like a lombok problem rather than a missing constraint.
     annotationProcessor platform('org.springframework.boot:spring-boot-dependencies:4.1.0')
     annotationProcessor 'org.projectlombok:lombok'
+
+    testImplementation platform('org.springframework.boot:spring-boot-dependencies:4.1.0')
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    testImplementation 'org.springframework:spring-jdbc'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testCompileOnly 'org.projectlombok:lombok'
+    testAnnotationProcessor platform('org.springframework.boot:spring-boot-dependencies:4.1.0')
+    testAnnotationProcessor 'org.projectlombok:lombok'
+}
+
+test {
+    useJUnitPlatform()
 }
 
 tasks.withType(JavaCompile).configureEach {
